@@ -1,0 +1,100 @@
+name: ErrandPulse
+
+options:
+  minimumXcodeGenVersion: "2.38.0"
+  deploymentTarget:
+    iOS: "17.0"
+  developmentLanguage: en
+  createIntermediateGroups: true
+  defaultConfig: Debug
+
+configs:
+  Debug: debug
+  Release: release
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    SWIFT_EMIT_LOC_STRINGS: YES
+
+targets:
+  ErrandPulse:
+    type: application
+    platform: iOS
+    sources:
+      - path: ErrandPulse
+        excludes:
+          - Resources/Info.plist
+          - Resources/ErrandPulse.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.errandpulse
+        PRODUCT_NAME: ErrandPulse
+        INFOPLIST_FILE: ErrandPulse/Resources/Info.plist
+        CODE_SIGN_ENTITLEMENTS: ErrandPulse/Resources/ErrandPulse.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
+    dependencies:
+      - target: ErrandPulseWidgetExtension
+        embed: true
+
+  ErrandPulseWidgetExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: WidgetExtension
+        excludes:
+          - Resources/Info.plist
+          - Resources/ErrandPulseWidgetExtension.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.errandpulse.widget
+        PRODUCT_NAME: ErrandPulseWidgetExtension
+        INFOPLIST_FILE: WidgetExtension/Resources/Info.plist
+        CODE_SIGN_ENTITLEMENTS: WidgetExtension/Resources/ErrandPulseWidgetExtension.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
+
+  ErrandPulseTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: ErrandPulse
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.errandpulse.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/ErrandPulse.app/ErrandPulse"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @loader_path/Frameworks"
+
+schemes:
+  ErrandPulse:
+    build:
+      targets:
+        ErrandPulse: all
+        ErrandPulseWidgetExtension: all
+        ErrandPulseTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: true
+      targets:
+        - ErrandPulseTests
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
