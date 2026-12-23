@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build and test
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: List schemes
+        run: xcodebuild -list -project ErrandPulse.xcodeproj
+
+      - name: Select simulator
+        id: simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          SIMULATOR_NAME="$(bash .github/scripts/select-simulator.sh)"
+          echo "name=${SIMULATOR_NAME}" >> "$GITHUB_OUTPUT"
+          echo "Selected simulator: ${SIMULATOR_NAME}"
+
+      - name: Run unit tests
+        env:
+          SIMULATOR_NAME: ${{ steps.simulator.outputs.name }}
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p build
+          if [ "$SIMULATOR_NAME" = "iPhone 15" ]; then
+            xcodebuild -scheme ErrandPulse -destination 'platform=iOS Simulator,name=iPhone 15' test | tee build/xcodebuild-test.log
+          else
+            echo "::warning::Using fallback simulator '${SIMULATOR_NAME}' because iPhone 15 is unavailable on this runner image."
+            xcodebuild -scheme ErrandPulse -destination "platform=iOS Simulator,name=${SIMULATOR_NAME}" test | tee build/xcodebuild-test.log
+          fi
+
+      - name: Lint Swift (non-blocking)
+        shell: bash
+        run: |
+          if command -v swiftlint >/dev/null 2>&1; then
+            swiftlint lint --reporter github-actions-logging || echo "::warning::SwiftLint reported style issues. This step is non-blocking for the MVP."
+          else
+            echo "SwiftLint is not installed on this runner; skipping lint."
+          fi
+
+      - name: Upload test log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-test-log
+          path: build/xcodebuild-test.log
+          if-no-files-found: ignore
+          retention-days: 7
