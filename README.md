@@ -4,7 +4,7 @@
 
 Errand Pulse is a shared household errand board for iPhone. The current errand and the next two errands appear as a Live Activity on the Lock Screen and in the Dynamic Island, with buttons to **Claim**, **On my way**, **Done**, and **Snooze** an errand.
 
-> **Status: Milestone 1 scaffold.** This repository currently contains the XcodeGen project, app and widget shells, a smoke test, CI, and README. The data layer, errand UI, Live Activity, App Intents, and push server arrive in later milestones (see [Roadmap](#roadmap)).
+> **Status: Milestone 2 data layer.** This repository contains the XcodeGen project, app and widget shells, the CloudKit data layer with `CKShare` sharing support, unit tests, CI, and README. The errand UI, Live Activity, App Intents, and push server arrive in later milestones (see [Roadmap](#roadmap)).
 
 ## Requirements
 
@@ -31,6 +31,8 @@ xcodebuild -scheme ErrandPulse -destination 'platform=iOS Simulator,name=iPhone 
 ```
 
 If the iPhone 15 simulator is not installed, create one in Xcode under **Window → Devices and Simulators**, or use another available iPhone simulator name. CI prefers iPhone 15 and falls back to another available iPhone only when the runner image does not provide an iPhone 15 simulator.
+
+Unit tests cover models, status transition rules, activity ordering, the in-memory repository, the local cache, and CloudKit record mapping. Real CloudKit and `CKShare` calls need a signed device build and are not part of the simulator test run.
 
 ### SwiftLint
 
@@ -64,13 +66,13 @@ Errand Pulse uses Apple frameworks only: SwiftUI, ActivityKit, WidgetKit, App In
 | `ErrandPulseWidgetExtension` | WidgetKit app extension | `WidgetExtension/` | Lock Screen Live Activity and Dynamic Island layouts (placeholder widget in M1) |
 | `ErrandPulseTests` | Unit test bundle | `Tests/` | Model, repository, content-state, and App Intent tests |
 
-### Planned source layout
+### Source layout
 
 ```text
 ErrandPulse/
   App/                App entry point and root view (M1)
   Models/             Household, Member, Errand, ErrandStatus, ActivityState (M2)
-  Repositories/       ErrandRepository protocol, CloudKitErrandRepository, local cache (M2)
+  Repositories/       ErrandRepository, CloudKitErrandRepository, InMemoryErrandRepository, local cache (M2)
   Services/           HouseholdSharingService, LiveActivityManager, PushTokenService (M2, M4, M6)
   Views/              Household setup, errand list, errand editor, sharing UI (M3)
   Intents/            Claim, OnMyWay, Done, Snooze App Intents (M5)
@@ -82,18 +84,33 @@ server/               Minimal APNs Live Activity sender (M6)
 docs/                 CloudKit, APNs, test plan, and known limitations docs (M6-M7)
 ```
 
-Milestone 1 includes `App/`, `Support/`, `Resources/`, a placeholder `WidgetExtension/`, and `Tests/`. Other folders are added by the milestone shown above.
+Milestone 1 includes `App/`, `Support/`, `Resources/`, a placeholder `WidgetExtension/`, and `Tests/`. Milestone 2 adds `Models/`, `Repositories/`, and `Services/HouseholdSharingService.swift` with their unit tests. Other folders are added by the milestone shown above.
 
 ### Target data flow
 
 - **Errands:** SwiftUI views call the `ErrandRepository` protocol. `CloudKitErrandRepository` reads and writes direct `CKRecord` objects in the CloudKit private and shared databases and keeps a simple local cache in the App Group container. SwiftData is not used because it does not support `CKShare` directly.
-- **Sharing:** `HouseholdSharingService` creates a `CKShare` for the household and presents the system sharing UI. A second iCloud account accepts the share and reads errands from the shared database.
+- **Sharing:** `HouseholdSharingService` creates a `CKShare` for the household. The sharing UI in Milestone 3 presents the share with the system sharing sheet. A second iCloud account accepts the share and reads errands from the shared database.
 - **Live Activity:** `LiveActivityManager` owns one aggregate household activity. It passes the current errand plus the next two errands to the widget extension.
 - **Live Activity buttons:** App Intents update errand state through the shared repository/cache, refresh the activity, and advance to the next errand when an errand is marked done.
 - **Remote updates:** `PushTokenService` registers ActivityKit push tokens with an optional `server/` endpoint. The server sends APNs Live Activity updates. Without APNs credentials, the server runs in mock mode and tests use mocked payloads.
 - **Fallback alerts:** UserNotifications provides local alerts when an errand needs attention and no Live Activity is active.
 
-These layers are the target design. They are not implemented in Milestone 1.
+Milestone 2 implements the models, repository protocol, CloudKit repository, in-memory repository, App Group cache, record mapping, and `HouseholdSharingService`. SwiftUI views, Live Activity, App Intents, push updates, and fallback alerts remain later milestones.
+
+### CloudKit data model
+
+- **Container and zone:** `iCloud.com.example.errandpulse`. Household records live in the custom zone `ErrandPulseHouseholdZone` in the owner's private database. Sharing needs a custom zone.
+- **Record types:**
+  - `Household` (share root): `name`, `ownerDisplayName`, `createdAt`, `updatedAt`.
+  - `Member` (child of the household): `householdID`, `displayName`, `role`, `updatedAt`.
+  - `Errand` (child of the household): `householdID`, `title`, `note`, `status`, `assigneeID`, `dueStart`, `dueEnd`, `createdAt`, `updatedAt`.
+- **Hierarchy sharing:** `Member` and `Errand` records set `parent` to the household record. A `CKShare` on the household root shares the whole hierarchy with invited participants. The share is invite-only (`publicPermission = .none`); the owner sets participant permissions in the sharing UI.
+- **Databases:** the owner reads and writes the private database. An accepted share is read and written through the shared database. `CloudKitErrandRepository` looks in the private database first, then in the shared database zones.
+- **Local cache:** `LocalHouseholdCache` stores `household-cache.json` in the App Group container (`group.com.example.errandpulse`). Repository reads fall back to the cache when CloudKit is unavailable. Writes go to CloudKit first, then update the cache.
+- **Record mapping:** `CloudKitRecordMapper` converts between models and `CKRecord` objects. It sets stable prefixed record names and parent references. Unit tests cover the mapping without a live iCloud account.
+- **Share acceptance:** `HouseholdSharingService` creates or fetches the household share, resolves `CKShare.Metadata` from a share URL, and accepts the share. `CKSharingSupported` is enabled in `Info.plist` so the system can open the app from a share link.
+
+For a real container, add queryable indexes for the `Household`, `Member`, and `Errand` record types in the CloudKit Dashboard, and create the `ErrandPulseHouseholdZone` schema by running the app against the development environment.
 
 ## MVP scope
 
@@ -163,7 +180,12 @@ CI does not need signing secrets for simulator tests. Do not add credentials to 
 
 ## Known gaps and assumptions
 
-- This is the Milestone 1 scaffold. The acceptance criteria for sharing, errands, Live Activities, App Intents, and push updates are delivered by later milestones.
+- Milestones 1 and 2 cover the scaffold, models, repository layer, local cache, and sharing service. UI, Live Activities, App Intents, push updates, and fallback alerts are delivered by later milestones.
 - Bundle IDs, the CloudKit container, and the App Group are placeholders. Real CloudKit sharing and push updates need an Apple Developer team and real identifiers.
+- Real CloudKit and `CKShare` flows are not verified in CI. They need a signed device build with a real container, two iCloud accounts, and the CloudKit schema and indexes above.
+- The system share-link hand-off (scene delegate) and the sharing UI (`UICloudSharingController`) arrive with the errand UI in Milestone 3. Milestone 2 provides `HouseholdSharingService` and shared-database reads for that work.
+- CloudKit conflict handling, subscriptions, and offline write queues are not included. The cache is a read fallback; a write fails when CloudKit is unavailable.
+- Errand data is fetched on demand. Live updates and push refresh arrive in later milestones.
+- The scaffold has no app icon artwork. `ASSETCATALOG_COMPILER_APPICON_NAME` is empty so simulator builds do not look for a missing `AppIcon` set. Add an `AppIcon` set before device or TestFlight distribution.
 - iPhone 15 simulator tests cannot run on Linux. Use macOS with Xcode; CI runs them.
 - Setup guides for CloudKit, APNs, TestFlight, manual testing, and known limitations are added in Milestones 6 and 7.
