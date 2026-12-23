@@ -196,7 +196,7 @@ final class CloudKitErrandRepository: ErrandRepository {
         }
         let recordID = CloudKitRecordMapper.errandRecordID(for: errand.id, zoneID: board.zoneID)
         do {
-            _ = try await board.database.delete(withRecordID: recordID)
+            try await saveRecords([], deleting: [recordID], in: board.database)
         } catch {
             if !CloudKitErrorHelper.isNotFound(error) {
                 throw error
