@@ -1,0 +1,19 @@
+{
+  "name": "errand-pulse-push",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Worker push server for Errand Pulse Live Activities, with D1 storage.",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "dev": "npx --yes wrangler@4.177.0 dev",
+    "deploy": "npx --yes wrangler@4.177.0 deploy",
+    "test": "node --test",
+    "check": "npx --yes wrangler@4.177.0 deploy --dry-run --outdir .wrangler/dry-run",
+    "db:create": "npx --yes wrangler@4.177.0 d1 create errand-pulse-push",
+    "db:migrate:local": "npx --yes wrangler@4.177.0 d1 migrations apply DB --local",
+    "db:migrate:remote": "npx --yes wrangler@4.177.0 d1 migrations apply DB --remote"
+  }
+}
