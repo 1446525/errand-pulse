@@ -11,9 +11,10 @@ The full API reference, payload details, mock-mode guide, APNs setup, and deploy
 
 ## Quick start
 
+No npm install step is needed. The tests use only Node.js built-ins, and the npm scripts run Wrangler 4.177.0 through `npx`.
+
 ```sh
 cd server
-npm ci
 npm run db:migrate:local
 npm test
 npm run dev
@@ -25,7 +26,7 @@ npm run dev
 
 ## Deploy outline
 
-1. Create the D1 database: `npx wrangler d1 create errand-pulse-push`.
+1. Create the D1 database: `npm run db:create`.
 2. Put its `database_id` into `wrangler.toml`.
 3. Set the real `APNS_BUNDLE_ID` and `APNS_ENVIRONMENT` in `wrangler.toml`.
 4. Apply remote migrations: `npm run db:migrate:remote`.

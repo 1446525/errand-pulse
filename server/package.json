@@ -8,14 +8,12 @@
     "node": ">=22.19.0"
   },
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "dev": "npx --yes wrangler@4.177.0 dev",
+    "deploy": "npx --yes wrangler@4.177.0 deploy",
     "test": "node --test",
-    "check": "wrangler deploy --dry-run --outdir .wrangler/dry-run",
-    "db:migrate:local": "wrangler d1 migrations apply DB --local",
-    "db:migrate:remote": "wrangler d1 migrations apply DB --remote"
-  },
-  "devDependencies": {
-    "wrangler": "^4.177.0"
+    "check": "npx --yes wrangler@4.177.0 deploy --dry-run --outdir .wrangler/dry-run",
+    "db:create": "npx --yes wrangler@4.177.0 d1 create errand-pulse-push",
+    "db:migrate:local": "npx --yes wrangler@4.177.0 d1 migrations apply DB --local",
+    "db:migrate:remote": "npx --yes wrangler@4.177.0 d1 migrations apply DB --remote"
   }
 }

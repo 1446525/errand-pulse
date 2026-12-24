@@ -17,6 +17,11 @@ ErrandPulse.xcodeproj/
 node_modules/
 npm-debug.log*
 
+# Cloudflare Workers (server/)
+server/.wrangler/
+server/.dev.vars
+server/dist/
+
 # Local configuration and secrets
 .env
 .env.*
