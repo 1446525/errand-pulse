@@ -200,4 +200,4 @@ The release build does not need secrets. The IPA is unsigned and does not instal
 - The scaffold has no app icon artwork. `ASSETCATALOG_COMPILER_APPICON_NAME` is empty so simulator builds do not look for a missing `AppIcon` set. Add an `AppIcon` set before device or TestFlight distribution.
 - Release IPAs are unsigned and built without secrets. They need re-signing with your Apple Developer team before you install them on a device.
 - iPhone 15 simulator tests cannot run on Linux. Use macOS with Xcode; CI runs them.
-- Setup guides for CloudKit, APNs, TestFlight, manual testing, and known limitations are added in Milestones 5 and 7.
+- Setup guides for CloudKit, APNs, TestFlight, manual testing, and known limitations are added in Milestones 6 and 7.
