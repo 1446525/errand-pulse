@@ -1,0 +1,22 @@
+# Cloudflare Worker for Errand Pulse Live Activity push updates.
+# Setup and deploy steps: ../docs/apns-setup.md
+name = "errand-pulse-push"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Replace with the real app bundle ID before live pushes. It must match the app and App ID.
+APNS_BUNDLE_ID = "com.example.errandpulse"
+# Use "sandbox" for debug builds and "production" for TestFlight and App Store builds.
+APNS_ENVIRONMENT = "sandbox"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "errand-pulse-push"
+# Placeholder. Run `npx wrangler d1 create errand-pulse-push` and paste the real ID here.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+# Secrets are set with `npx wrangler secret put <NAME>` and are never stored in this file:
+#   PUSH_API_KEY, APNS_KEY_ID, APNS_TEAM_ID, APNS_PRIVATE_KEY
+# Without the APNS_* secrets the Worker runs in mock mode.

@@ -1,0 +1,11 @@
+# Copy this file to .dev.vars for local `wrangler dev` runs.
+# .dev.vars is ignored by git. Never commit real keys or tokens.
+
+# Leave all three APNS_* secrets empty to run the Worker in mock mode.
+APNS_KEY_ID=
+APNS_TEAM_ID=
+APNS_PRIVATE_KEY=
+
+# Bearer token for POST /v1/live-activities/push when set.
+# Mock mode also works without it. Live mode requires it.
+PUSH_API_KEY=
