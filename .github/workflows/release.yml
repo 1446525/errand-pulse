@@ -1,0 +1,147 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to create or update, for example v1.0.0-m2"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build-unsigned-ipa:
+    name: Build unsigned IPA
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Read app version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          SETTINGS="$(xcodebuild -project ErrandPulse.xcodeproj -scheme ErrandPulse -configuration Release -showBuildSettings 2>/dev/null)"
+          MARKETING_VERSION="$(printf '%s\n' "$SETTINGS" | awk -F ' = ' '/^[[:space:]]*MARKETING_VERSION = / {print $2; exit}')"
+          BUILD_NUMBER="$(printf '%s\n' "$SETTINGS" | awk -F ' = ' '/^[[:space:]]*CURRENT_PROJECT_VERSION = / {print $2; exit}')"
+          if [ -z "${MARKETING_VERSION}" ]; then
+            echo "::error::Could not read MARKETING_VERSION from the generated project."
+            exit 1
+          fi
+          echo "marketing_version=${MARKETING_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "App version: ${MARKETING_VERSION} (${BUILD_NUMBER})"
+
+      - name: Build unsigned device app
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild build \
+            -project ErrandPulse.xcodeproj \
+            -scheme ErrandPulse \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" | tee build/xcodebuild-release.log
+
+      - name: Package unsigned IPA
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.version.outputs.marketing_version }}"
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/ErrandPulse.app"
+          test -d "${APP_PATH}"
+          test -f "${APP_PATH}/ErrandPulse"
+          test -d "${APP_PATH}/PlugIns/ErrandPulseWidgetExtension.appex"
+          file "${APP_PATH}/ErrandPulse"
+          rm -rf build/Payload
+          mkdir -p build/Payload
+          cp -R "${APP_PATH}" build/Payload/
+          IPA_NAME="ErrandPulse-${VERSION}-unsigned.ipa"
+          (cd build && zip -qry "${IPA_NAME}" Payload)
+          (cd build && shasum -a 256 "${IPA_NAME}" > "${IPA_NAME}.sha256")
+          echo "ipa_path=build/${IPA_NAME}" >> "$GITHUB_OUTPUT"
+          echo "sha_path=build/${IPA_NAME}.sha256" >> "$GITHUB_OUTPUT"
+          ls -lh "build/${IPA_NAME}" "build/${IPA_NAME}.sha256"
+
+      - name: Write release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.version.outputs.marketing_version }}"
+          BUILD_NUMBER="${{ steps.version.outputs.build_number }}"
+          IPA_NAME="ErrandPulse-${VERSION}-unsigned.ipa"
+          {
+            printf '## Unsigned iPhone build\n\n'
+            printf 'This prerelease contains an unsigned IPA of Errand Pulse %s (build %s) from commit `%s`.\n\n' "${VERSION}" "${BUILD_NUMBER}" "${GITHUB_SHA}"
+            printf -- '- **State:** Milestone 2 data layer. The app UI is still the Milestone 1 placeholder. Errand UI, Live Activity, App Intents, and push updates arrive in later milestones.\n'
+            printf -- '- **Signing:** The app is not signed. Re-sign the IPA with your Apple Developer team and a provisioning profile that matches the bundle ID and entitlements before you install it on an iPhone.\n'
+            printf -- '- **Placeholders:** Bundle ID `com.example.errandpulse`, CloudKit container `iCloud.com.example.errandpulse`, and App Group `group.com.example.errandpulse` are placeholders. Real CloudKit sharing needs your own values.\n'
+            printf -- '- **App icon:** No app icon artwork yet.\n\n'
+            printf 'The release includes `%s` and a SHA-256 checksum file. Run `shasum -a 256 -c %s.sha256` from the download folder to verify the IPA.\n' "${IPA_NAME}" "${IPA_NAME}"
+          } > build/release-notes.md
+          cat build/release-notes.md
+
+      - name: Publish GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IPA_PATH: ${{ steps.package.outputs.ipa_path }}
+          SHA_PATH: ${{ steps.package.outputs.sha_path }}
+        run: |
+          set -euo pipefail
+          TAG="${RELEASE_TAG}"
+          VERSION="${{ steps.version.outputs.marketing_version }}"
+          if [ -z "${TAG}" ]; then
+            echo "::error::No release tag was provided."
+            exit 1
+          fi
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "Release ${TAG} already exists; uploading assets with clobber."
+            gh release upload "${TAG}" "${IPA_PATH}" "${SHA_PATH}" --clobber
+          else
+            gh release create "${TAG}" "${IPA_PATH}" "${SHA_PATH}" \
+              --target "${GITHUB_SHA}" \
+              --title "Errand Pulse ${VERSION} (${TAG}, unsigned IPA)" \
+              --prerelease \
+              --notes-file build/release-notes.md
+          fi
+          gh release view "${TAG}" --json url,name,isPrerelease,assets
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-release-log
+          path: build/xcodebuild-release.log
+          if-no-files-found: ignore
+          retention-days: 7
