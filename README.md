@@ -163,6 +163,17 @@ Issues are implemented in order through small feature-branch PRs:
 
 CI does not need signing secrets for simulator tests. Do not add credentials to workflow files.
 
+## Releases and unsigned IPA
+
+`.github/workflows/release.yml` builds an unsigned iPhone app and publishes it to GitHub Releases. It runs when you push a `v*` tag or when you start it by hand from **Actions → Release → Run workflow** with a tag such as `v1.0.0-m2`.
+
+1. Merge changes through a pull request with a passing `Build and test` check.
+2. Start the Release workflow on `main` with the new tag.
+3. The workflow generates the project, builds the Release app for `iphoneos` with `CODE_SIGNING_ALLOWED=NO`, embeds the widget extension, and packages `Payload/ErrandPulse.app` as `ErrandPulse-<version>-unsigned.ipa`.
+4. It creates a prerelease with the IPA and a `.sha256` checksum file, or replaces the assets when the release already exists.
+
+The release build does not need secrets. The IPA is unsigned and does not install on an iPhone until you re-sign it with an Apple Developer team and a provisioning profile that matches the bundle ID and entitlements. The build uses the placeholder identifiers, has no app icon, and does not run tests; CI covers the unit tests separately.
+
 ## Privacy and security
 
 - No analytics, ads, trackers, or location access in the MVP.
@@ -187,5 +198,6 @@ CI does not need signing secrets for simulator tests. Do not add credentials to 
 - CloudKit conflict handling, subscriptions, and offline write queues are not included. The cache is a read fallback; a write fails when CloudKit is unavailable.
 - Errand data is fetched on demand. Live updates and push refresh arrive in later milestones.
 - The scaffold has no app icon artwork. `ASSETCATALOG_COMPILER_APPICON_NAME` is empty so simulator builds do not look for a missing `AppIcon` set. Add an `AppIcon` set before device or TestFlight distribution.
+- Release IPAs are unsigned and built without secrets. They need re-signing with your Apple Developer team before you install them on a device.
 - iPhone 15 simulator tests cannot run on Linux. Use macOS with Xcode; CI runs them.
-- Setup guides for CloudKit, APNs, TestFlight, manual testing, and known limitations are added in Milestones 6 and 7.
+- Setup guides for CloudKit, APNs, TestFlight, manual testing, and known limitations are added in Milestones 5 and 7.
